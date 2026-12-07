@@ -6,6 +6,7 @@ export default defineConfig({
     name: 'AI Article Language Tutor',
     description: 'Вчи мову через діалоги за будь-якими статтями',
     permissions: ['sidePanel', 'activeTab', 'scripting'],
+    host_permissions: ['<all_urls>'],
     action: {
       default_title: 'Відкрити тренажер',
     },
