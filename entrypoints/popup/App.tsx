@@ -1,37 +1,72 @@
-import wxtLogo from '/wxt.svg';
 import { useState } from 'react';
+import { Readability } from '@mozilla/readability';
 
-import reactLogo from '@/assets/react.svg';
+export default function App() {
+    const [articleTitle, setArticleTitle] = useState<string>('');
+    const [articleText, setArticleText] = useState<string>('');
+    const [loading, setLoading] = useState<boolean>(false);
 
-import './App.css';
+    const handleExtractText = async () => {
+        setLoading(true);
+        try {
+            // 1. Знаходимо активну вкладку в браузері
+            const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+            if (!tab?.id) return;
 
-function App() {
-  const [count, setCount] = useState(0);
+            // 2. Отримуємо HTML-код сторінки
+            const [{ result: html }] = await chrome.scripting.executeScript({
+                target: { tabId: tab.id },
+                func: () => document.documentElement.outerHTML,
+            });
 
-  return (
-    <>
-      <div>
-        <a href="https://wxt.dev" target="_blank">
-          <img src={wxtLogo} className="logo" alt="WXT logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <h1>WXT + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
-        </button>
-        <p>
-          Edit <code>src/App.tsx</code> and save to test HMR
-        </p>
-      </div>
-      <p className="read-the-docs">
-        Click on the WXT and React logos to learn more
-      </p>
-    </>
-  );
+            if (!html) return;
+
+            // 3. Парсимо чистий текст через Readability
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const reader = new Readability(doc);
+            const parsed = reader.parse();
+
+            if (parsed) {
+                setArticleTitle(parsed.title || 'Без заголовка');
+                // Обрізаємо до 6000 символів для економії токенів на старті
+                setArticleText((parsed.textContent || '').trim().slice(0, 6000));
+            }
+        } catch (err) {
+            console.error('Помилка витягування тексту:', err);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    return (
+        <div style={{ padding: '16px', fontFamily: 'sans-serif' }}>
+            <h2>AI Language Tutor</h2>
+            <button
+                onClick={handleExtractText}
+                disabled={loading}
+                style={{ padding: '10px 16px', cursor: 'pointer', width: '100%' }}
+            >
+                {loading ? 'Читаю статтю...' : 'Витягнути текст зі сторінки'}
+            </button>
+
+            {articleTitle && (
+                <div style={{ marginTop: '16px' }}>
+                    <h3>{articleTitle}</h3>
+                    <p style={{ fontSize: '12px', color: '#666' }}>
+                        Зібрано символів: {articleText.length}
+                    </p>
+                    <div style={{
+                        maxHeight: '300px',
+                        overflowY: 'auto',
+                        background: '#f5f5f5',
+                        padding: '10px',
+                        fontSize: '13px',
+                        whiteSpace: 'pre-wrap'
+                    }}>
+                        {articleText}
+                    </div>
+                </div>
+            )}
+        </div>
+    );
 }
-
-export default App;
