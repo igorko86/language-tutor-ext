@@ -1,13 +1,20 @@
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:3000';
 
+export interface VocabularyItem {
+    word: string;
+    translation: string;
+    context_sentence: string;
+}
+
 export interface LessonData {
-    vocabulary: {
-        word: string;
-        translation: string;
-        context_sentence: string;
-    }[];
+    vocabulary: VocabularyItem[];
     scenario_intro: string;
     first_question: string;
+}
+
+export interface ChatMessage {
+    role: 'user' | 'tutor';
+    text: string;
 }
 
 export interface ChatTurnResponse {
@@ -32,7 +39,7 @@ export async function generateLesson(articleText: string, level: string): Promis
 
     if (!res.ok) {
         const errorText = await res.text();
-        throw new Error(`Failed to generate lesson: ${res.status} ${errorText}`);
+        throw new Error(`Failed to generate lesson (${res.status}): ${errorText}`);
     }
 
     return (await res.json()) as LessonData;
@@ -41,7 +48,7 @@ export async function generateLesson(articleText: string, level: string): Promis
 export async function sendChatMessage(
     articleText: string,
     targetWords: string[],
-    chatHistory: { role: 'user' | 'tutor'; text: string }[],
+    chatHistory: ChatMessage[],
     userMessage: string
 ): Promise<ChatTurnResponse> {
     const res = await fetch(`${API_URL}/api/ai`, {
@@ -60,7 +67,7 @@ export async function sendChatMessage(
 
     if (!res.ok) {
         const errorText = await res.text();
-        throw new Error(`Failed to send chat message: ${res.status} ${errorText}`);
+        throw new Error(`Failed to send chat message (${res.status}): ${errorText}`);
     }
 
     return (await res.json()) as ChatTurnResponse;

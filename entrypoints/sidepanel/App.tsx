@@ -38,12 +38,17 @@ export default function App() {
             const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
             if (!tab?.id) return;
 
-            const [{ result: html }] = await chrome.scripting.executeScript({
+            const results = await chrome.scripting.executeScript<[], string>({
                 target: { tabId: tab.id },
                 func: () => document.documentElement.outerHTML,
             });
 
-            const doc = new DOMParser().parseFromString(html!, 'text/html');
+            const html = results[0]?.result;
+            if (typeof html !== 'string' || !html) {
+                throw new Error('Не вдалося отримати HTML сторінки');
+            }
+
+            const doc = new DOMParser().parseFromString(html, 'text/html');
             const parsed = new Readability(doc).parse();
             if (!parsed?.textContent) throw new Error('Не вдалося прочитати статтю');
 

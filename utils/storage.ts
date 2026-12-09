@@ -1,3 +1,5 @@
+const STORAGE_KEY = 'saved_words';
+
 export interface SavedWord {
     word: string;
     translation: string;
@@ -5,27 +7,40 @@ export interface SavedWord {
     savedAt: number;
 }
 
-export async function getSavedWords(): Promise<unknown> {
-    const data = await chrome.storage.local.get('saved_words');
-    return data.saved_words || [];
+function isSavedWord(value: unknown): value is SavedWord {
+    if (typeof value !== 'object' || value === null) return false;
+    const record = value as Record<string, unknown>;
+    return (
+        typeof record.word === 'string' &&
+        typeof record.translation === 'string' &&
+        typeof record.context_sentence === 'string' &&
+        typeof record.savedAt === 'number'
+    );
+}
+
+export async function getSavedWords(): Promise<SavedWord[]> {
+    const data = await chrome.storage.local.get(STORAGE_KEY);
+    const raw = data[STORAGE_KEY];
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(isSavedWord);
 }
 
 export async function saveWordToStorage(item: Omit<SavedWord, 'savedAt'>): Promise<SavedWord[]> {
     const existing = await getSavedWords();
-    const alreadyExists = existing.some(
-        (w) => w.word.toLowerCase() === item.word.toLowerCase()
-    );
+    const normalized = item.word.toLowerCase();
+    const alreadyExists = existing.some((w) => w.word.toLowerCase() === normalized);
 
     if (alreadyExists) return existing;
 
-    const updated = [{ ...item, savedAt: Date.now() }, ...existing];
-    await chrome.storage.local.set({ saved_words: updated });
+    const updated: SavedWord[] = [{ ...item, savedAt: Date.now() }, ...existing];
+    await chrome.storage.local.set({ [STORAGE_KEY]: updated });
     return updated;
 }
 
 export async function removeWordFromStorage(word: string): Promise<SavedWord[]> {
     const existing = await getSavedWords();
-    const updated = existing.filter((w) => w.word.toLowerCase() !== word.toLowerCase());
-    await chrome.storage.local.set({ saved_words: updated });
+    const normalized = word.toLowerCase();
+    const updated = existing.filter((w) => w.word.toLowerCase() !== normalized);
+    await chrome.storage.local.set({ [STORAGE_KEY]: updated });
     return updated;
 }
