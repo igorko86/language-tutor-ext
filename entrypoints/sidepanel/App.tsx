@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Readability } from '@mozilla/readability';
 import { generateLesson, sendChatMessage, type LessonData } from '../../utils/aiTutor';
 import { speakText, startListening } from '../../utils/speech';
@@ -6,6 +6,7 @@ import { getSavedWords, saveWordToStorage, removeWordFromStorage, type SavedWord
 
 export default function App() {
     const [level, setLevel] = useState<'A2' | 'B1' | 'B2'>('B1');
+    const [customText, setCustomText] = useState('');
     const [articleText, setArticleText] = useState('');
     const [lesson, setLesson] = useState<LessonData | null>(null);
     const [selectedWord, setSelectedWord] = useState<LessonData['vocabulary'][0] | null>(null);
@@ -38,24 +39,35 @@ export default function App() {
             const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
             if (!tab?.id) return;
 
-            const results = await chrome.scripting.executeScript<[], string>({
+            const results = await chrome.scripting.executeScript<[], { html: string; selectedText: string }>({
                 target: { tabId: tab.id },
-                func: () => document.documentElement.outerHTML,
+                func: () => ({
+                    html: document.documentElement.outerHTML,
+                    selectedText: window.getSelection()?.toString() || '',
+                }),
             });
 
-            const html = results[0]?.result;
+            const pageData = results[0]?.result;
+            const html = pageData?.html;
+            const selectedText = pageData?.selectedText?.trim() || '';
+
             if (typeof html !== 'string' || !html) {
                 throw new Error('Не вдалося отримати HTML сторінки');
             }
 
             const doc = new DOMParser().parseFromString(html, 'text/html');
             const parsed = new Readability(doc).parse();
-            if (!parsed?.textContent) throw new Error('Не вдалося прочитати статтю');
+            const extractedArticleText = parsed?.textContent ? parsed.textContent.trim() : '';
 
-            const cleanText = parsed.textContent.trim().slice(0, 6000);
-            setArticleText(cleanText);
+            const finalSourceText = (customText.trim() || selectedText || extractedArticleText).slice(0, 6000);
 
-            const generatedLesson = await generateLesson(cleanText, level);
+            if (!finalSourceText) {
+                throw new Error('Не вдалося отримати текст для уроку');
+            }
+
+            setArticleText(finalSourceText);
+
+            const generatedLesson = await generateLesson(finalSourceText, level);
             setLesson(generatedLesson);
 
             const firstMsg = `${generatedLesson.scenario_intro}\n\n${generatedLesson.first_question}`;
@@ -196,32 +208,49 @@ export default function App() {
                     </div>
                 ) : (
                     <>
-                        <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-                            <select
-                                value={level}
-                                onChange={(e) => setLevel(e.target.value as 'A2' | 'B1' | 'B2')}
-                                style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
-                            >
-                                <option value="A2">A2 (Elementary)</option>
-                                <option value="B1">B1 (Intermediate)</option>
-                                <option value="B2">B2 (Upper-Int)</option>
-                            </select>
-                            <button
-                                onClick={handleStartLesson}
-                                disabled={loading}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
+                            <div style={{ display: 'flex', gap: '8px' }}>
+                                <select
+                                    value={level}
+                                    onChange={(e) => setLevel(e.target.value as 'A2' | 'B1' | 'B2')}
+                                    style={{ padding: '8px', borderRadius: '6px', border: '1px solid #cbd5e1' }}
+                                >
+                                    <option value="A2">A2 (Elementary)</option>
+                                    <option value="B1">B1 (Intermediate)</option>
+                                    <option value="B2">B2 (Upper-Int)</option>
+                                </select>
+                                <button
+                                    onClick={handleStartLesson}
+                                    disabled={loading}
+                                    style={{
+                                        flex: 1,
+                                        padding: '8px 12px',
+                                        background: '#2563eb',
+                                        color: '#fff',
+                                        border: 'none',
+                                        borderRadius: '6px',
+                                        cursor: 'pointer',
+                                        fontWeight: 600,
+                                    }}
+                                >
+                                    {loading && !lesson ? 'Готую урок...' : 'Вивчити цю сторінку'}
+                                </button>
+                            </div>
+                            <textarea
+                                value={customText}
+                                onChange={(e) => setCustomText(e.target.value)}
+                                placeholder="Введіть свій текст або залиште порожнім для використання статті/виділення..."
+                                rows={3}
                                 style={{
-                                    flex: 1,
-                                    padding: '8px 12px',
-                                    background: '#2563eb',
-                                    color: '#fff',
-                                    border: 'none',
+                                    width: '100%',
+                                    padding: '8px',
                                     borderRadius: '6px',
-                                    cursor: 'pointer',
-                                    fontWeight: 600,
+                                    border: '1px solid #cbd5e1',
+                                    resize: 'vertical',
+                                    fontSize: '13px',
+                                    boxSizing: 'border-box'
                                 }}
-                            >
-                                {loading && !lesson ? 'Готую урок...' : 'Вивчити цю сторінку'}
-                            </button>
+                            />
                         </div>
 
                         {lesson && (
